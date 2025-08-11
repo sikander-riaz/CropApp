@@ -1,5 +1,6 @@
-// Screen.kt
+package com.example.cropapppredictor
+
 sealed class Screen(val route: String) {
-    object Main: Screen("main_screen")
-    object Detail: Screen("detail_screen")
+    object Main : Screen("main_screen")
+    object Detail : Screen("detail_screen")
 }

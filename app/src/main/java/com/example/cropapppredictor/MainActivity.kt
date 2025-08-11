@@ -1,9 +1,10 @@
+@file:Suppress("PreviewAnnotationInFunctionWithParameters")
+
 package com.example.cropapppredictor
 
-
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-
+import android.annotation.SuppressLint
+import android.net.Uri
+import androidx.compose.ui.tooling.preview.Preview
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -11,20 +12,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
 import com.example.cropapppredictor.ui.theme.CropAppPredictorTheme
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.RectangleShape
 import com.google.gson.Gson
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,16 +38,19 @@ class MainActivity : ComponentActivity() {
                         TopAppBar(title = { Text("Crop App Predictor") })
                     },
                     modifier = Modifier.fillMaxSize()
-                ) { innerPadding ->
-                    MainScreen(modifier = Modifier.padding(innerPadding))
+                ) {
+                    NavigationStack() //
                 }
             }
         }
     }
 }
 
+// ---------------------- MainScreen ----------------------
+
+
 @Composable
-fun MainScreen(modifier: Modifier = Modifier) {
+fun MainScreen(navController: NavController, modifier: Modifier = Modifier) {
     var nitrogen by remember { mutableStateOf("36") }
     var phosphorus by remember { mutableStateOf("35") }
     var potassium by remember { mutableStateOf("50") }
@@ -56,11 +61,15 @@ fun MainScreen(modifier: Modifier = Modifier) {
 
     var predictionResult by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
-
     val coroutineScope = rememberCoroutineScope()
 
     Column(modifier = modifier.padding(16.dp)) {
-        textafterheader()
+        Text(
+            text = "Enter details about your soil and weather",
+            modifier = Modifier
+                .background(color = Color.Green)
+                .padding(16.dp)
+        )
         Spacer(modifier = Modifier.height(16.dp))
 
         NumericInputField("Nitrogen (N)", nitrogen) { nitrogen = it }
@@ -87,16 +96,15 @@ fun MainScreen(modifier: Modifier = Modifier) {
                         rainfall = rainfall.toFloat()
                     )
 
-                    // Log JSON here
                     val gson = Gson()
                     Log.d("REQUEST_JSON", gson.toJson(request))
 
                     val response = RetrofitInstance.api.getPrediction(request)
                     predictionResult = """
-                Category: ${response.predicted_category}
-                Confidence: ${response.confidence}
-                Probabilities: ${response.class_probabilities.entries.joinToString { "${it.key}: ${it.value}" }}
-            """.trimIndent()
+                        Category: ${response.predicted_category}
+                        Confidence: ${response.confidence}
+                        Probabilities: ${response.class_probabilities.entries.joinToString { "${it.key}: ${it.value}" }}
+                    """.trimIndent()
                 } catch (e: Exception) {
                     predictionResult = "Error: ${e.localizedMessage}"
                 } finally {
@@ -107,7 +115,6 @@ fun MainScreen(modifier: Modifier = Modifier) {
             Text("Predict Crop Type")
         }
 
-
         Spacer(modifier = Modifier.height(16.dp))
 
         if (isLoading) {
@@ -116,31 +123,16 @@ fun MainScreen(modifier: Modifier = Modifier) {
 
         predictionResult?.let {
             Text(it, color = Color.Black)
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(onClick = {
+                navController.navigate(Screen.Detail.route + "?text=${Uri.encode(it)}")
+            }) {
+                Text("View Details")
+            }
         }
     }
 }
-
-
-@Composable
-fun textafterheader() {
-    Text(
-        text = "Enter details about your soil and weather",
-        modifier = Modifier
-            .background(color = Color.Green)
-            .padding(16.dp)
-    )
-}
-
-
-
-@Preview(showBackground = true)
-@Composable
-fun DefaultPreview() {
-    CropAppPredictorTheme {
-        MainScreen()
-    }
-}
-
+//@Preview
 
 @Composable
 fun NumericInputField(
@@ -160,29 +152,19 @@ fun NumericInputField(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
     )
 }
-@Composable
-fun submitbutton() {
-    Button(
-        onClick = { /* Handle click */ },
-        shape = RectangleShape,
-        modifier = Modifier
-            .width(120.dp)
-            .height(50.dp)
-            .padding(8.dp)
-    ) {
-        Text("Rectangle", color = Color.White)
-    }
-}
 
+// ---------------------- DetailScreen ----------------------
 
 @Composable
+
 fun DetailScreen(text: String?) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize().padding(16.dp)
     ) {
-        Text("Detail Screen")
-        Text("$text")
+        Text("Detail Screen", style = MaterialTheme.typography.headlineSmall)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(text ?: "No data provided")
     }
 }
