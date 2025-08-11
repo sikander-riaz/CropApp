@@ -1,14 +1,16 @@
 package com.example.cropapppredictor
 
+
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -18,7 +20,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.cropapppredictor.ui.theme.CropAppPredictorTheme
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.RectangleShape
+import com.google.gson.Gson
+
 class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +54,11 @@ fun MainScreen(modifier: Modifier = Modifier) {
     var ph by remember { mutableStateOf("3") }
     var rainfall by remember { mutableStateOf("200") }
 
+    var predictionResult by remember { mutableStateOf<String?>(null) }
+    var isLoading by remember { mutableStateOf(false) }
+
+    val coroutineScope = rememberCoroutineScope()
+
     Column(modifier = modifier.padding(16.dp)) {
         textafterheader()
         Spacer(modifier = Modifier.height(16.dp))
@@ -64,9 +74,48 @@ fun MainScreen(modifier: Modifier = Modifier) {
         Spacer(modifier = Modifier.height(16.dp))
 
         Button(onClick = {
-            // You can add prediction logic here
+            isLoading = true
+            coroutineScope.launch {
+                try {
+                    val request = PredictionRequest(
+                        N = nitrogen.toInt(),
+                        P = phosphorus.toInt(),
+                        K = potassium.toInt(),
+                        temperature = temperature.toFloat(),
+                        humidity = humidity.toFloat(),
+                        ph = ph.toFloat(),
+                        rainfall = rainfall.toFloat()
+                    )
+
+                    // Log JSON here
+                    val gson = Gson()
+                    Log.d("REQUEST_JSON", gson.toJson(request))
+
+                    val response = RetrofitInstance.api.getPrediction(request)
+                    predictionResult = """
+                Category: ${response.predicted_category}
+                Confidence: ${response.confidence}
+                Probabilities: ${response.class_probabilities.entries.joinToString { "${it.key}: ${it.value}" }}
+            """.trimIndent()
+                } catch (e: Exception) {
+                    predictionResult = "Error: ${e.localizedMessage}"
+                } finally {
+                    isLoading = false
+                }
+            }
         }) {
             Text("Predict Crop Type")
+        }
+
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (isLoading) {
+            CircularProgressIndicator()
+        }
+
+        predictionResult?.let {
+            Text(it, color = Color.Black)
         }
     }
 }
@@ -82,21 +131,7 @@ fun textafterheader() {
     )
 }
 
-@Composable
-fun NumericInputExample() {
-    var numberInput by remember { mutableStateOf("") }
 
-    TextField(
-        value = numberInput,
-        onValueChange = { newValue ->
-            if (newValue.all { it.isDigit() }) {
-                numberInput = newValue
-            }
-        },
-        label = { Text("Enter a number") },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-    )
-}
 
 @Preview(showBackground = true)
 @Composable
@@ -136,5 +171,18 @@ fun submitbutton() {
             .padding(8.dp)
     ) {
         Text("Rectangle", color = Color.White)
+    }
+}
+
+
+@Composable
+fun DetailScreen(text: String?) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Text("Detail Screen")
+        Text("$text")
     }
 }
