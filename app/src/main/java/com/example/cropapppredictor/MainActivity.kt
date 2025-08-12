@@ -1,7 +1,13 @@
 @file:Suppress("PreviewAnnotationInFunctionWithParameters")
 
 package com.example.cropapppredictor
+//import com.example.cropapppredictor.PredictionRepository
+//import com.example.cropapppredictor.PredictionViewModel
 
+import PredictionRepository
+
+
+import PredictionViewModel
 import android.annotation.SuppressLint
 import android.net.Uri
 import androidx.compose.ui.tooling.preview.Preview
@@ -18,9 +24,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import androidx.room.Room
 import com.example.cropapppredictor.ui.theme.CropAppPredictorTheme
 import com.google.gson.Gson
 import kotlinx.coroutines.launch
@@ -82,6 +90,8 @@ fun MainScreen(navController: NavController, modifier: Modifier = Modifier) {
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        val context = LocalContext.current
+        val dataStoreManager = remember { DataStoreManager(context) }
         Button(onClick = {
             isLoading = true
             coroutineScope.launch {
@@ -100,11 +110,27 @@ fun MainScreen(navController: NavController, modifier: Modifier = Modifier) {
                     Log.d("REQUEST_JSON", gson.toJson(request))
 
                     val response = RetrofitInstance.api.getPrediction(request)
+
+                    // Save to DataStore (for quick last prediction)
+                    dataStoreManager.savePrediction(response)
+
+                    // Save to Room (for permanent history)
+                    val db = Room.databaseBuilder(
+                        context,
+                        PredictionDatabase::class.java,
+                        "prediction_db"
+                    ).build()
+
+                    val repo = PredictionRepository(db.predictionDao())
+                    val predictionViewModel = PredictionViewModel(repo)
+
+                    predictionViewModel.savePrediction(response)
+
                     predictionResult = """
-                        Category: ${response.predicted_category}
-                        Confidence: ${response.confidence}
-                        Probabilities: ${response.class_probabilities.entries.joinToString { "${it.key}: ${it.value}" }}
-                    """.trimIndent()
+                Category: ${response.predicted_category}
+                Confidence: ${response.confidence}
+                Probabilities: ${response.class_probabilities.entries.joinToString { "${it.key}: ${it.value}" }}
+            """.trimIndent()
                 } catch (e: Exception) {
                     predictionResult = "Error: ${e.localizedMessage}"
                 } finally {
@@ -114,6 +140,8 @@ fun MainScreen(navController: NavController, modifier: Modifier = Modifier) {
         }) {
             Text("Predict Crop Type")
         }
+
+
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -156,8 +184,11 @@ fun NumericInputField(
 // ---------------------- DetailScreen ----------------------
 
 @Composable
-
 fun DetailScreen(text: String?) {
+    val context = LocalContext.current
+    val dataStoreManager = remember { DataStoreManager(context) }
+    val prediction by dataStoreManager.lastPrediction.collectAsState(initial = null)
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -165,6 +196,15 @@ fun DetailScreen(text: String?) {
     ) {
         Text("Detail Screen", style = MaterialTheme.typography.headlineSmall)
         Spacer(modifier = Modifier.height(8.dp))
-        Text(text ?: "No data provided")
+
+        prediction?.let {
+            Text("Category: ${it.predicted_category}")
+            Text("Confidence: ${it.confidence}")
+            Text("Probabilities:")
+            it.class_probabilities.forEach { (crop, value) ->
+                Text("$crop: $value")
+            }
+        } ?: Text("No saved prediction yet")
     }
 }
+
